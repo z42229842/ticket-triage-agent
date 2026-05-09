@@ -1,0 +1,50 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+dist/
+build/
+*.egg
+.eggs/
+*.whl
+
+# Virtual Environment
+venv/
+env/
+.venv/
+.env
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# 数据文件（本地数据，不提交）
+data/
+*.db
+*.sqlite3
+*.sqlite
+
+# 报告文件
+/data/reports/
+
+# 日志
+/data/logs/
+*.log
+
+# Docker
+.docker/
+
+# 环境变量
+.env
+.env.local
+.env.production
+
+# 系统文件
+Thumbs.db
+Desktop.ini

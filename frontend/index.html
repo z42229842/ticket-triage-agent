@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI工单分诊与报告生成系统</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+/* ========== Modern Dashboard Theme ========== */
+:root {
+  --primary: #6366f1;
+  --primary-dark: #4f46e5;
+  --primary-light: #a5b4fc;
+  --bg: #f1f5f9;
+  --card-bg: #ffffff;
+  --text: #1e293b;
+  --text-muted: #64748b;
+  --border: #e2e8f0;
+  --danger: #ef4444;
+  --warning: #f59e0b;
+  --success: #10b981;
+  --info: #3b82f6;
+  --radius: 12px;
+  --shadow: 0 1px 3px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.06);
+  --shadow-lg: 0 10px 25px rgba(0,0,0,0.1);
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.6;
+  min-height: 100vh;
+}
+
+/* ====== Sidebar ====== */
+.sidebar {
+  position: fixed;
+  left: 0; top: 0; bottom: 0;
+  width: 240px;
+  background: linear-gradient(180deg, #1e1b4b 0%, #312e81 100%);
+  color: white;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 4px 0 20px rgba(0,0,0,0.2);
+}
+.sidebar-logo {
+  padding: 24px 20px;
+  border-bottom: 1px solid rgba(255,255,255,0.1);
+  text-align: center;
+}
+.sidebar-logo .icon { font-size: 36px; display: block; margin-bottom: 4px; }
+.sidebar-logo h2 { font-size: 16px; font-weight: 600; }
+.sidebar-logo .ver { font-size: 11px; opacity: 0.6; margin-top: 2px; }
+
+.sidebar-nav { flex: 1; padding: 16px 0; }
+.sidebar-nav a {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 24px;
+  color: rgba(255,255,255,0.7);
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 500;
+  transition: all 0.2s;
+  cursor: pointer;
+  border-left: 3px solid transparent;
+}
+.sidebar-nav a:hover { background: rgba(255,255,255,0.08); color: white; }
+.sidebar-nav a.active { background: rgba(255,255,255,0.12); color: white; border-left-color: var(--primary-light); }
+.sidebar-nav a .nav-icon { font-size: 18px; width: 24px; text-align: center; }
+
+.sidebar-footer {
+  padding: 16px 24px;
+  border-top: 1px solid rgba(255,255,255,0.1);
+  font-size: 12px;
+  opacity: 0.5;
+  text-align: center;
+}
+
+/* ====== Main Content ====== */
+.main { margin-left: 240px; padding: 0; }
+
+.topbar {
+  background: var(--card-bg);
+  padding: 16px 32px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+  position: sticky; top: 0; z-index: 50;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+}
+.topbar h3 { font-size: 18px; color: var(--text); }
+.topbar-right { display: flex; align-items: center; gap: 16px; }
+.topbar-right .badge-live { 
+  background: #dcfce7; color: #166534; padding: 4px 12px; 
+  border-radius: 20px; font-size: 12px; font-weight: 600; 
+  display: flex; align-items: center; gap: 6px;
+}
+.topbar-right .badge-live .dot { width: 8px; height: 8px; background: #22c55e; border-radius: 50%; animation: pulse 2s infinite; }
+@keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+.content { padding: 24px 32px; }
+.page { display: none; }
+.page.active { display: block; }
+
+/* ====== Stats Grid ====== */
+.stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
+.stat-card {
+  background: var(--card-bg);
+  border-radius: var(--radius);
+  padding: 20px 24px;
+  box-shadow: var(--shadow);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  transition: transform 0.2s, box-shadow 0.2s;
+  cursor: pointer;
+}
+.stat-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-lg); }
+.stat-icon { width: 48px; height: 48px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 24px; }
+.stat-icon.blue { background: #dbeafe; color: #3b82f6; }
+.stat-icon.red { background: #fee2e2; color: #ef4444; }
+.stat-icon.green { background: #dcfce7; color: #10b981; }
+.stat-icon.amber { background: #fef3c7; color: #f59e0b; }
+.stat-info .stat-value { font-size: 28px; font-weight: 700; }
+.stat-info .stat-label { font-size: 13px; color: var(--text-muted); margin-top: 2px; }
+
+/* ====== Charts Row ====== */
+.charts-row { display: grid; grid-template-columns: 1.3fr 0.7fr; gap: 16px; margin-bottom: 24px; }
+.chart-card {
+  background: var(--card-bg);
+  border-radius: var(--radius);
+  padding: 20px 24px;
+  box-shadow: var(--shadow);
+}
+.chart-card h4 { font-size: 15px; margin-bottom: 16px; color: var(--text); display: flex; align-items: center; gap: 8px; }
+.chart-card canvas { max-height: 260px; }
+
+/* ====== Bottom Row ====== */
+.bottom-row { display: grid; grid-template-columns: 1.5fr 1fr; gap: 16px; }
+.table-card {
+  background: var(--card-bg);
+  border-radius: var(--radius);
+  padding: 20px 24px;
+  box-shadow: var(--shadow);
+}
+.table-card h4 { font-size: 15px; margin-bottom: 12px; }
+
+/* ====== Tables ====== */
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { background: #f8fafc; padding: 10px 12px; text-align: left; font-weight: 600; color: var(--text-muted); border-bottom: 2px solid var(--border); white-space: nowrap; }
+td { padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+tr:hover td { background: #f8fafc; }
+
+.badge {
+  display: inline-block; padding: 2px 10px; border-radius: 20px;
+  font-size: 11px; font-weight: 600; white-space: nowrap;
+}
+.badge-p1 { background: #fecaca; color: #991b1b; }
+.badge-p2 { background: #fed7aa; color: #9a3412; }
+.badge-p3 { background: #fde68a; color: #854d0e; }
+.badge-p4 { background: #bfdbfe; color: #1e40af; }
+.badge-p5 { background: #e2e8f0; color: #475569; }
+
+/* ====== Buttons ====== */
+.btn {
+  padding: 8px 18px; border: none; border-radius: 8px;
+  font-size: 13px; font-weight: 600; cursor: pointer;
+  transition: all 0.2s; display: inline-flex; align-items: center; gap: 6px;
+}
+.btn-primary { background: var(--primary); color: white; }
+.btn-primary:hover { background: var(--primary-dark); transform: translateY(-1px); box-shadow: 0 4px 12px rgba(99,102,241,0.4); }
+.btn-success { background: var(--success); color: white; }
+.btn-warning { background: var(--warning); color: white; }
+.btn-sm { padding: 4px 12px; font-size: 12px; }
+
+/* ====== Forms ====== */
+.form-group { margin-bottom: 16px; }
+.form-group label { display: block; font-size: 13px; font-weight: 600; color: var(--text-muted); margin-bottom: 6px; }
+.form-group input, .form-group textarea, .form-group select {
+  width: 100%; padding: 10px 14px; border: 1.5px solid var(--border); border-radius: 8px;
+  font-size: 14px; font-family: inherit; transition: border-color 0.2s;
+  background: #fafbfc; resize: vertical;
+}
+.form-group input:focus, .form-group textarea:focus, .form-group select:focus {
+  outline: none; border-color: var(--primary); background: white; box-shadow: 0 0 0 3px rgba(99,102,241,0.1);
+}
+.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+
+/* ====== Modal ====== */
+.modal-overlay {
+  display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5);
+  z-index: 200; align-items: center; justify-content: center;
+}
+.modal-overlay.show { display: flex; }
+.modal {
+  background: white; border-radius: 16px; padding: 28px 32px;
+  width: 560px; max-height: 85vh; overflow-y: auto;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+  animation: slideUp 0.25s ease;
+}
+@keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+.modal h3 { font-size: 20px; margin-bottom: 20px; color: var(--text); }
+.modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+.btn-cancel { background: #f1f5f9; color: var(--text-muted); }
+.btn-cancel:hover { background: #e2e8f0; }
+
+/* ====== Analysis Result ====== */
+.analysis-result {
+  background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px;
+  padding: 16px 20px; margin-top: 16px; display: none;
+}
+.analysis-result.show { display: block; }
+.analysis-result h4 { color: #166534; margin-bottom: 8px; }
+.analysis-result p { font-size: 13px; color: #15803d; margin: 4px 0; }
+
+/* ====== Filter Bar ====== */
+.filter-bar { display: flex; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; align-items: center; }
+.filter-bar select, .filter-bar input { padding: 8px 14px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 13px; background: white; }
+.filter-bar input { min-width: 200px; }
+.filter-bar select:focus, .filter-bar input:focus { outline: none; border-color: var(--primary); }
+
+/* ====== Responsive ====== */
+@media (max-width: 1200px) { .stats-grid { grid-template-columns: repeat(2, 1fr); } .charts-row { grid-template-columns: 1fr; } .bottom-row { grid-template-columns: 1fr; } }
+@media (max-width: 768px) { .sidebar { width: 0; overflow: hidden; } .main { margin-left: 0; } .stats-grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<!-- ====== SIDEBAR ====== -->
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <span class="icon">🤖</span>
+    <h2>AI 分诊 Agent</h2>
+    <span class="ver">v2.0 · 参赛作品</span>
+  </div>
+  <nav class="sidebar-nav">
+    <a class="active" onclick="switchPage('dashboard')"><span class="nav-icon">📊</span> 仪表盘</a>
+    <a onclick="switchPage('tickets')"><span class="nav-icon">🎫</span> 工单管理</a>
+    <a onclick="switchPage('create')"><span class="nav-icon">➕</span> 创建工单</a>
+    <a onclick="switchPage('reports')"><span class="nav-icon">📋</span> 报告中心</a>
+    <a onclick="switchPage('api')"><span class="nav-icon">🔌</span> API文档</a>
+  </nav>
+  <div class="sidebar-footer">© 2024 AI Triage Agent<br>Powered by FastAPI</div>
+</aside>
+
+<!-- ====== MAIN CONTENT ====== -->
+<div class="main">
+  <div class="topbar">
+    <h3 id="pageTitle">📊 仪表盘</h3>
+    <div class="topbar-right">
+      <span class="badge-live"><span class="dot"></span>系统运行中</span>
+    </div>
+  </div>
+
+  <div class="content">
+    <!-- ====== DASHBOARD PAGE ====== -->
+    <div id="page-dashboard" class="page active">
+      <div class="stats-grid" id="statsGrid">
+        <div class="stat-card"><div class="stat-icon blue">🎫</div><div class="stat-info"><div class="stat-value" id="statTotal">-</div><div class="stat-label">工单总数</div></div></div>
+        <div class="stat-card"><div class="stat-icon red">🔥</div><div class="stat-info"><div class="stat-value" id="statOpen">-</div><div class="stat-label">待处理</div></div></div>
+        <div class="stat-card"><div class="stat-icon green">✅</div><div class="stat-info"><div class="stat-value" id="statResolved">-</div><div class="stat-label">今日解决</div></div></div>
+        <div class="stat-card"><div class="stat-icon amber">⏱️</div><div class="stat-info"><div class="stat-value" id="statSLA">-</div><div class="stat-label">SLA违规</div></div></div>
+      </div>
+
+      <div class="charts-row">
+        <div class="chart-card"><h4>📈 工单趋势（近7天）</h4><canvas id="trendChart"></canvas></div>
+        <div class="chart-card"><h4>🥧 优先级分布</h4><canvas id="priorityChart"></canvas></div>
+      </div>
+
+      <div class="bottom-row">
+        <div class="table-card"><h4>📊 分类分布</h4><div id="categoryTable"></div></div>
+        <div class="table-card"><h4>⚡ 最近工单</h4><div id="recentTickets"></div></div>
+      </div>
+    </div>
+
+    <!-- ====== TICKETS PAGE ====== -->
+    <div id="page-tickets" class="page">
+      <div class="filter-bar">
+        <select id="filterStatus" onchange="loadTickets()">
+          <option value="">全部状态</option>
+          <option value="新建">新建</option><option value="分诊中">分诊中</option>
+          <option value="已分配">已分配</option><option value="处理中">处理中</option>
+          <option value="已解决">已解决</option><option value="已关闭">已关闭</option>
+        </select>
+        <select id="filterPriority" onchange="loadTickets()">
+          <option value="">全部优先级</option>
+          <option value="P1">P1-紧急</option><option value="P2">P2-高</option>
+          <option value="P3">P3-中</option><option value="P4">P4-低</option><option value="P5">P5-计划</option>
+        </select>
+        <input type="text" id="filterSearch" placeholder="🔍 搜索工单标题..." oninput="loadTickets()">
+        <button class="btn btn-primary btn-sm" onclick="loadTickets()">🔍 查询</button>
+        <button class="btn btn-warning btn-sm" onclick="batchTriage()">🤖 批量分诊</button>
+      </div>
+      <div class="table-card">
+        <table>
+          <thead><tr><th>编号</th><th>标题</th><th>分类</th><th>优先级</th><th>状态</th><th>分派人</th><th>置信度</th><th>创建时间</th><th>操作</th></tr></thead>
+          <tbody id="ticketTableBody"></tbody>
+        </table>
+      </div>
+      <div id="ticketPagination" style="margin-top:12px; text-align:center; display:flex; gap:8px; justify-content:center;"></div>
+    </div>
+
+    <!-- ====== CREATE PAGE ====== -->
+    <div id="page-create" class="page">
+      <div class="chart-card" style="max-width:700px;">
+        <h4>➕ 创建新工单 - AI自动分诊</h4>
+        <div class="form-row">
+          <div class="form-group"><label>工单标题 *</label><input type="text" id="createTitle" placeholder="简要描述问题" maxlength="256"></div>
+          <div class="form-group"><label>来源 *</label>
+            <select id="createSource">
+              <option value="web">Web</option><option value="email">邮件</option>
+              <option value="phone">电话</option><option value="chat">聊天</option>
+              <option value="monitoring">监控</option><option value="api">API</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group"><label>详细描述 *</label><textarea id="createDesc" rows="5" placeholder="请详细描述问题现象、影响范围、发生时间等..." maxlength="5000"></textarea></div>
+        <div class="form-row">
+          <div class="form-group"><label>报告人</label><input type="text" id="createReporter" placeholder="姓名"></div>
+          <div class="form-group"><label>部门</label><input type="text" id="createDept" placeholder="所属部门"></div>
+        </div>
+        <button class="btn btn-primary" onclick="submitTicket()" style="margin-top:8px;">🚀 提交并AI分诊</button>
+        <div id="createResult" class="analysis-result">
+          <h4>✅ 分诊完成</h4>
+          <div id="createResultContent"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ====== REPORTS PAGE ====== -->
+    <div id="page-reports" class="page">
+      <div class="charts-row">
+        <div class="chart-card">
+          <h4>📋 生成新报告</h4>
+          <div class="form-group"><label>报告类型</label>
+            <select id="reportType"><option value="daily">日报</option><option value="weekly">周报</option><option value="monthly">月报</option><option value="custom">自定义</option></select>
+          </div>
+          <div class="form-group"><label>输出格式</label>
+            <select id="reportFormat"><option value="html">📄 HTML</option><option value="excel">📊 Excel</option><option value="pdf">📑 PDF</option></select>
+          </div>
+          <button class="btn btn-primary" onclick="generateReport()">🚀 生成报告</button>
+          <div id="reportResult" class="analysis-result" style="margin-top:12px;"></div>
+        </div>
+        <div class="chart-card">
+          <h4>📋 历史报告</h4>
+          <div id="reportList"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ====== API PAGE ====== -->
+    <div id="page-api" class="page">
+      <div class="chart-card">
+        <h4>🔌 API接口文档</h4>
+        <p style="color:var(--text-muted); margin-bottom:16px;">系统提供完整的RESTful API，访问 <a href="/docs" target="_blank" style="color:var(--primary);">/docs</a> 查看交互式Swagger文档</p>
+        <table>
+          <thead><tr><th>方法</th><th>路径</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td><span class="badge badge-p4">GET</span></td><td>/api/health</td><td>健康检查</td></tr>
+            <tr><td><span class="badge badge-p4">GET</span></td><td>/api/tickets</td><td>工单列表（支持筛选）</td></tr>
+            <tr><td><span class="badge badge-p3">POST</span></td><td>/api/tickets</td><td>创建工单（自动分诊）</td></tr>
+            <tr><td><span class="badge badge-p4">GET</span></td><td>/api/tickets/{id}</td><td>工单详情</td></tr>
+            <tr><td><span class="badge badge-p2">PATCH</span></td><td>/api/tickets/{id}</td><td>更新工单</td></tr>
+            <tr><td><span class="badge badge-p3">POST</span></td><td>/api/tickets/{id}/retriage</td><td>重新分诊</td></tr>
+            <tr><td><span class="badge badge-p3">POST</span></td><td>/api/tickets/batch-triage</td><td>批量分诊</td></tr>
+            <tr><td><span class="badge badge-p4">GET</span></td><td>/api/tickets/stats/dashboard</td><td>仪表盘统计</td></tr>
+            <tr><td><span class="badge badge-p3">POST</span></td><td>/api/reports/generate</td><td>生成报告</td></tr>
+            <tr><td><span class="badge badge-p4">GET</span></td><td>/api/reports</td><td>报告列表</td></tr>
+            <tr><td><span class="badge badge-p4">GET</span></td><td>/api/reports/{id}</td><td>下载报告</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ====== TICKET DETAIL MODAL ====== -->
+<div id="detailModal" class="modal-overlay" onclick="if(event.target===this)closeDetail()">
+  <div class="modal">
+    <h3 id="detailTitle">工单详情</h3>
+    <div id="detailContent"></div>
+    <div class="modal-actions"><button class="btn btn-cancel" onclick="closeDetail()">关闭</button></div>
+  </div>
+</div>
+
+<script>
+// ====== APP STATE ======
+const API = '/api';
+let currentPage = 'dashboard';
+let trendChart = null, priorityChart = null;
+
+// ====== PAGE NAVIGATION ======
+function switchPage(page) {
+  currentPage = page;
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.sidebar-nav a').forEach(a => a.classList.remove('active'));
+  document.getElementById('page-' + page).classList.add('active');
+  const titles = {dashboard:'📊 仪表盘', tickets:'🎫 工单管理', create:'➕ 创建工单', reports:'📋 报告中心', api:'🔌 API文档'};
+  document.getElementById('pageTitle').textContent = titles[page] || page;
+
+  // Load data
+  if (page === 'dashboard') loadDashboard();
+  if (page === 'tickets') loadTickets();
+  if (page === 'reports') loadReports();
+}
+
+// ====== DASHBOARD ======
+async function loadDashboard() {
+  try {
+    const res = await fetch(API + '/tickets/stats/dashboard');
+    const data = await res.json();
+
+    document.getElementById('statTotal').textContent = data.total_tickets;
+    document.getElementById('statOpen').textContent = data.open_tickets;
+    document.getElementById('statResolved').textContent = data.resolved_today;
+    document.getElementById('statSLA').textContent = data.sla_breach_count;
+
+    // Trend chart
+    if (trendChart) trendChart.destroy();
+    const ctx1 = document.getElementById('trendChart').getContext('2d');
+    trendChart = new Chart(ctx1, {
+      type: 'line',
+      data: {
+        labels: data.trend_daily.map(t => t.date),
+        datasets: [
+          { label: '新建', data: data.trend_daily.map(t => t.created), borderColor: '#6366f1', backgroundColor: 'rgba(99,102,241,0.1)', fill: true, tension: 0.4 },
+          { label: '解决', data: data.trend_daily.map(t => t.resolved), borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,0.1)', fill: true, tension: 0.4 }
+        ]
+      },
+      options: { responsive: true, plugins: { legend: { position: 'bottom' } }, scales: { y: { beginAtZero: true } } }
+    });
+
+    // Priority pie
+    if (priorityChart) priorityChart.destroy();
+    const ctx2 = document.getElementById('priorityChart').getContext('2d');
+    const priData = data.by_priority || {};
+    priorityChart = new Chart(ctx2, {
+      type: 'doughnut',
+      data: {
+        labels: Object.keys(priData),
+        datasets: [{ data: Object.values(priData), backgroundColor: ['#ef4444','#f97316','#eab308','#3b82f6','#6b7280'] }]
+      },
+      options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+    });
+
+    // Category table
+    let catHtml = '<table><thead><tr><th>分类</th><th>数量</th><th>占比</th></tr></thead><tbody>';
+    const catData = data.by_category || {};
+    const total = data.total_tickets || 1;
+    for (const [cat, count] of Object.entries(catData)) {
+      catHtml += `<tr><td>${cat}</td><td>${count}</td><td>${(count/total*100).toFixed(1)}%</td></tr>`;
+    }
+    catHtml += '</tbody></table>';
+    document.getElementById('categoryTable').innerHTML = catHtml;
+
+    // Recent tickets
+    const tres = await fetch(API + '/tickets?limit=5');
+    const tickets = await tres.json();
+    let tHtml = '<table><thead><tr><th>编号</th><th>标题</th><th>优先级</th></tr></thead><tbody>';
+    for (const t of tickets) {
+      tHtml += `<tr><td style="font-family:monospace;">${t.ticket_no}</td><td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${t.title}</td><td><span class="badge badge-${t.priority ? t.priority.toLowerCase() : 'p5'}">${t.priority||'-'}</span></td></tr>`;
+    }
+    tHtml += '</tbody></table>';
+    document.getElementById('recentTickets').innerHTML = tHtml;
+
+  } catch (err) { console.error('Load dashboard error:', err); }
+}
+
+// ====== TICKETS ======
+let ticketPage = 0;
+async function loadTickets() {
+  const status = document.getElementById('filterStatus').value;
+  const priority = document.getElementById('filterPriority').value;
+  const search = document.getElementById('filterSearch').value;
+
+  let url = API + '/tickets?limit=20&offset=' + (ticketPage * 20);
+  if (status) url += '&status=' + encodeURIComponent(status);
+  if (priority) url += '&priority=' + encodeURIComponent(priority);
+  if (search) url += '&search=' + encodeURIComponent(search);
+
+  try {
+    const res = await fetch(url);
+    const tickets = await res.json();
+    let html = '';
+    for (const t of tickets) {
+      html += `<tr>
+        <td style="font-family:monospace;font-size:12px;">${t.ticket_no}</td>
+        <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;color:var(--primary);" onclick="showDetail(${t.id})">${t.title}</td>
+        <td>${t.category||'-'}</td>
+        <td><span class="badge badge-${t.priority?t.priority.toLowerCase():'p5'}">${t.priority||'-'}</span></td>
+        <td>${t.status||'-'}</td>
+        <td>${t.assignee||'-'}</td>
+        <td>${t.triage_confidence ? (t.triage_confidence*100).toFixed(0)+'%' : '-'}</td>
+        <td style="font-size:12px;">${t.created_at ? t.created_at.substring(0,16) : '-'}</td>
+        <td><button class="btn btn-sm btn-primary" onclick="showDetail(${t.id})">详情</button> <button class="btn btn-sm btn-warning" onclick="retriage(${t.id})">🔄</button></td>
+      </tr>`;
+    }
+    document.getElementById('ticketTableBody').innerHTML = html || '<tr><td colspan="9" style="text-align:center;color:var(--text-muted);padding:32px;">暂无工单数据</td></tr>';
+
+    document.getElementById('ticketPagination').innerHTML = `
+      <button class="btn btn-sm" onclick="ticketPage=Math.max(0,ticketPage-1);loadTickets();" ${ticketPage===0?'disabled':''}>⬅ 上一页</button>
+      <button class="btn btn-sm" onclick="ticketPage++;loadTickets();">下一页 ➡</button>`;
+  } catch (err) { console.error(err); }
+}
+
+async function showDetail(id) {
+  try {
+    const res = await fetch(API + '/tickets/' + id);
+    const t = await res.json();
+    document.getElementById('detailTitle').textContent = '🎫 ' + (t.ticket_no || '');
+    document.getElementById('detailContent').innerHTML = `
+      <p><strong>标题:</strong> ${t.title}</p>
+      <p><strong>描述:</strong></p><p style="color:var(--text-muted);background:#f8fafc;padding:12px;border-radius:8px;">${t.description}</p>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;">
+        <p><strong>分类:</strong> ${t.category||'-'}</p><p><strong>优先级:</strong> <span class="badge badge-${(t.priority||'p5').toLowerCase()}">${t.priority||'-'}</span></p>
+        <p><strong>状态:</strong> ${t.status||'-'}</p><p><strong>分派人:</strong> ${t.assignee||'-'}</p>
+        <p><strong>来源:</strong> ${t.source||'-'}</p><p><strong>置信度:</strong> ${t.triage_confidence? (t.triage_confidence*100).toFixed(0)+'%' : '-'}</p>
+        <p><strong>SLA截止:</strong> ${t.sla_deadline||'-'}</p><p><strong>报告人:</strong> ${t.reporter||'-'}</p>
+      </div>
+      <p style="margin-top:8px;"><strong>分诊原因:</strong> ${t.triage_reason||'-'}</p>
+    `;
+    document.getElementById('detailModal').classList.add('show');
+  } catch (e) { alert('加载失败: ' + e); }
+}
+
+function closeDetail() { document.getElementById('detailModal').classList.remove('show'); }
+
+async function retriage(id) {
+  if (!confirm('确认重新分诊该工单？')) return;
+  try {
+    const res = await fetch(API + '/tickets/' + id + '/retriage', { method: 'POST' });
+    const data = await res.json();
+    alert('重新分诊完成: ' + data.category + '/' + data.priority + ' (置信度: ' + (data.confidence*100).toFixed(0) + '%)');
+    loadTickets();
+  } catch (e) { alert('分诊失败: ' + e); }
+}
+
+async function batchTriage() {
+  const ids = prompt('请输入要批量分诊的工单ID（逗号分隔），例如: 1,3,5');
+  if (!ids) return;
+  try {
+    const idList = ids.split(',').map(s => parseInt(s.trim())).filter(n => !isNaN(n));
+    const res = await fetch(API + '/tickets/batch-triage', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ticket_ids: idList })
+    });
+    const data = await res.json();
+    alert(data.message);
+    loadTickets();
+  } catch (e) { alert('批量分诊失败: ' + e); }
+}
+
+// ====== CREATE ======
+async function submitTicket() {
+  const title = document.getElementById('createTitle').value.trim();
+  const desc = document.getElementById('createDesc').value.trim();
+  if (!title || !desc) { alert('请填写标题和描述'); return; }
+
+  const payload = {
+    title, description: desc,
+    source: document.getElementById('createSource').value,
+    reporter: document.getElementById('createReporter').value || null,
+    department: document.getElementById('createDept').value || null
+  };
+
+  try {
+    const res = await fetch(API + '/tickets', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (data.ticket_no) {
+      document.getElementById('createResult').classList.add('show');
+      document.getElementById('createResultContent').innerHTML = `
+        <p>📝 工单编号: <strong>${data.ticket_no}</strong></p>
+        <p>📂 分类: <strong>${data.category}</strong></p>
+        <p>🔴 优先级: <span class="badge badge-${data.priority.toLowerCase()}">${data.priority}</span></p>
+        <p>👤 建议分派人: <strong>${data.suggested_assignee}</strong></p>
+        <p>🎯 置信度: <strong>${(data.confidence*100).toFixed(0)}%</strong></p>
+        <p>💡 原因: ${data.reason}</p>
+        <p style="margin-top:8px;"><button class="btn btn-sm btn-primary" onclick="switchPage('tickets')">查看工单列表</button></p>
+      `;
+      document.getElementById('createTitle').value = '';
+      document.getElementById('createDesc').value = '';
+    }
+  } catch (e) { alert('创建失败: ' + e); }
+}
+
+// ====== REPORTS ======
+async function generateReport() {
+  const type = document.getElementById('reportType').value;
+  const format = document.getElementById('reportFormat').value;
+  const resultDiv = document.getElementById('reportResult');
+
+  resultDiv.innerHTML = '<p>⏳ 正在生成报告...</p>';
+  resultDiv.classList.add('show');
+
+  try {
+    const res = await fetch(API + '/reports/generate', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ report_type: type, format })
+    });
+    const data = await res.json();
+    resultDiv.innerHTML = `
+      <h4>✅ 报告生成成功</h4>
+      <p>📋 ${data.title}</p>
+      <p>📄 格式: ${data.file_format}</p>
+      <p>📊 工单总数: ${data.summary?.total_tickets||0}</p>
+      <p style="margin-top:8px;">
+        <a href="${API}/reports/${data.id}" target="_blank" class="btn btn-sm btn-primary">📥 下载</a>
+        ${data.file_format==='html' ? `<a href="${API}/reports/${data.id}/view" target="_blank" class="btn btn-sm btn-success">👁️ 在线查看</a>` : ''}
+      </p>`;
+    loadReports();
+  } catch (e) { resultDiv.innerHTML = `<p style="color:red;">生成失败: ${e}</p>`; }
+}
+
+async function loadReports() {
+  try {
+    const res = await fetch(API + '/reports?limit=10');
+    const reports = await res.json();
+    let html = '<table><thead><tr><th>标题</th><th>类型</th><th>格式</th><th>时间</th><th>操作</th></tr></thead><tbody>';
+    for (const r of reports) {
+      html += `<tr>
+        <td>${r.title}</td><td>${r.report_type}</td><td>${r.file_format||'-'}</td>
+        <td style="font-size:12px;">${r.created_at?r.created_at.substring(0,16):'-'}</td>
+        <td>${r.file_format==='html' ? `<a href="${API}/reports/${r.id}/view" target="_blank" class="btn btn-sm btn-success">查看</a>` : ''} <a href="${API}/reports/${r.id}" class="btn btn-sm btn-primary">下载</a></td>
+      </tr>`;
+    }
+    html += '</tbody></table>';
+    document.getElementById('reportList').innerHTML = html || '<p style="color:var(--text-muted);">暂无报告</p>';
+  } catch (e) { console.error(e); }
+}
+
+// ====== INIT ======
+document.addEventListener('DOMContentLoaded', () => {
+  loadDashboard();
+  loadReports();
+});
+</script>
+</body>
+</html>
